@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRC Visualizer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;600;700&display=swap');
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --accent: #00d4aa;
+    --accent2: #ff6b6b;
+    --accent3: #ffd93d;
+    --text: #e6edf3;
+    --dim: #7d8590;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Space Grotesk', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  .container { max-width: 860px; margin: 0 auto; }
+
+  header { text-align: center; margin-bottom: 2.5rem; }
+  header h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+  }
+  header h1 span { color: var(--accent); }
+  header p { color: var(--dim); margin-top: 0.4rem; font-size: 0.95rem; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .card h2 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--dim);
+    margin-bottom: 1rem;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .field { display: flex; flex-direction: column; gap: 0.4rem; flex: 1; min-width: 160px; }
+  .field label { font-size: 0.8rem; color: var(--dim); }
+  .field input, .field select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    padding: 0.5rem 0.75rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field select option { background: var(--surface); }
+
+  button {
+    background: var(--accent);
+    color: #0d1117;
+    border: none;
+    border-radius: 6px;
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 0.55rem 1.4rem;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+  }
+  button:hover { opacity: 0.85; }
+  button.secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  button.secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Bit display */
+  .bits {
+    font-family: var(--mono);
+    font-size: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin: 0.5rem 0;
+  }
+  .bit {
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    cursor: default;
+    transition: all 0.25s;
+    position: relative;
+    font-size: 0.9rem;
+  }
+  .bit.data    { background: #1c2d3d; border-color: #2d5986; color: #58a6ff; }
+  .bit.crc     { background: #2d1f1a; border-color: #7d3d2e; color: var(--accent3); }
+  .bit.error   { background: #3d1a1a; border-color: var(--accent2); color: var(--accent2); animation: flash 0.4s; }
+  .bit.ok      { background: #1a2d1a; border-color: #2ea043; color: var(--accent); }
+
+  @keyframes flash {
+    0%,100% { transform: scale(1); }
+    50%      { transform: scale(1.25); }
+  }
+
+  .label-row {
+    display: flex; gap: 0.5rem; align-items: center;
+    font-size: 0.78rem; color: var(--dim);
+    margin-bottom: 0.25rem;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 2px; }
+
+  /* XOR trace table */
+  .trace { font-family: var(--mono); font-size: 0.82rem; }
+  .trace-row {
+    display: flex; align-items: center; gap: 0.5rem;
+    padding: 3px 6px; border-radius: 4px;
+    animation: fadeIn 0.3s both;
+  }
+  .trace-row:nth-child(odd) { background: rgba(255,255,255,0.02); }
+  .trace-row .step-num { color: var(--dim); width: 3ch; text-align: right; flex-shrink: 0; }
+  .trace-row .op { color: var(--dim); width: 3ch; text-align: center; flex-shrink: 0; }
+  .trace-row .val { letter-spacing: 2px; }
+  .trace-row .rem-label { color: var(--accent3); font-size: 0.75rem; margin-left: 0.5rem; }
+  .trace-row.last { background: rgba(0,212,170,0.07); }
+  .char-xor { color: var(--accent2); }
+  .char-same { color: var(--dim); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } }
+
+  /* Stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem;
+  }
+  .stat-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    text-align: center;
+  }
+  .stat-card .pct {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .stat-card .stat-label { font-size: 0.78rem; color: var(--dim); margin-top: 0.2rem; }
+  .stat-card.warn .pct { color: var(--accent2); }
+
+  /* Error controls */
+  .error-controls { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+  .error-type-btn {
+    padding: 0.35rem 0.9rem;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--dim);
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: var(--sans);
+    font-weight: 600;
+  }
+  .error-type-btn.active {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    background: rgba(255,107,107,0.1);
+  }
+
+  .result-banner {
+    display: flex; align-items: center; gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin-top: 1rem;
+  }
+  .result-banner.pass { background: rgba(46,160,67,0.15); border: 1px solid #2ea043; color: #56d364; }
+  .result-banner.fail { background: rgba(255,107,107,0.15); border: 1px solid var(--accent2); color: var(--accent2); }
+
+  .hidden { display: none; }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 1rem 0; }
+
+  .tag {
+    display: inline-block;
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-left: 0.5rem;
+    vertical-align: middle;
+  }
+  .tag.data { background: rgba(88,166,255,0.15); color: #58a6ff; }
+  .tag.crc  { background: rgba(255,217,61,0.15);  color: var(--accent3); }
+
+  #gen-display { font-family: var(--mono); font-size: 0.8rem; color: var(--dim); margin-top: 0.3rem; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>CRC <span>Error Detection</span> Visualizer</h1>
+    <p>Step-by-step modulo-2 division · error injection · detection statistics</p>
+  </header>
+
+  <!-- Input -->
+  <div class="card">
+    <h2>Configuration</h2>
+    <div class="input-row">
+      <div class="field">
+        <label>Binary Data</label>
+        <input id="data" type="text" value="10011101" placeholder="e.g. 10011101" maxlength="32">
+      </div>
+      <div class="field">
+        <label>Generator Polynomial</label>
+        <select id="preset" onchange="applyPreset()">
+          <option value="1001">Custom (1001)</option>
+          <option value="10011">CRC-4 (10011)</option>
+          <option value="100000111" selected>CRC-8 (100000111)</option>
+          <option value="11000000000000101">CRC-16</option>
+          <option value="10001000000100001">CRC-CCITT</option>
+        </select>
+      </div>
+      <div class="field" style="max-width:160px">
+        <label>Custom Generator</label>
+        <input id="gen" type="text" value="100000111" placeholder="e.g. 1001" maxlength="33">
+      </div>
+      <button onclick="encode()">Encode & Visualize</button>
+    </div>
+    <div id="gen-display"></div>
+  </div>
+
+  <!-- Frame view -->
+  <div class="card hidden" id="frame-card">
+    <h2>Transmitted Frame</h2>
+    <div class="label-row">
+      <div class="dot" style="background:#2d5986"></div> Data bits
+      <div class="dot" style="background:#7d3d2e; margin-left:0.5rem"></div> CRC checksum
+    </div>
+    <div class="bits" id="frame-bits"></div>
+    <div style="margin-top:0.75rem; font-size:0.85rem; color:var(--dim)">
+      Frame: <span id="frame-str" style="font-family:var(--mono); color:var(--text)"></span>
+      &nbsp;·&nbsp; Data: <span id="data-len"></span> bits
+      &nbsp;·&nbsp; CRC: <span id="crc-len"></span> bits
+      &nbsp;·&nbsp; Total: <span id="total-len"></span> bits
+    </div>
+  </div>
+
+  <!-- Division trace -->
+  <div class="card hidden" id="trace-card">
+    <h2>Modulo-2 Division Trace <span style="color:var(--dim);font-size:0.75rem;font-weight:400">(sender encodes)</span></h2>
+    <div style="font-size:0.8rem; color:var(--dim); margin-bottom:0.75rem">
+      Dividend: <span id="augmented" style="font-family:var(--mono);color:var(--text)"></span>
+      &nbsp;÷&nbsp;
+      Divisor: <span id="divisor-disp" style="font-family:var(--mono);color:var(--accent3)"></span>
+    </div>
+    <div id="trace-steps" class="trace"></div>
+    <div style="margin-top:0.75rem; font-size:0.85rem">
+      Remainder (CRC): <span id="crc-result" style="font-family:var(--mono); color:var(--accent3); font-weight:700"></span>
+    </div>
+  </div>
+
+  <!-- Error injection -->
+  <div class="card hidden" id="error-card">
+    <h2>Error Injection Simulator</h2>
+    <div class="error-controls">
+      <button class="error-type-btn active" onclick="setErrType('single',this)">Single Bit</button>
+      <button class="error-type-btn" onclick="setErrType('burst',this)">Burst (4-bit)</button>
+      <button class="error-type-btn" onclick="setErrType('random',this)">Random 3-bit</button>
+      <button class="secondary" onclick="resetError()">Reset</button>
+    </div>
+    <div style="margin-top:1rem">
+      <div style="font-size:0.8rem; color:var(--dim); margin-bottom:0.4rem">Click a bit to flip it, or use the buttons above</div>
+      <div class="bits" id="error-bits"></div>
+    </div>
+    <div id="check-result"></div>
+  </div>
+
+  <!-- Stats -->
+  <div class="card hidden" id="stats-card">
+    <h2>Detection Statistics</h2>
+    <div class="stats-grid" id="stats-grid"></div>
+  </div>
+
+</div>
+
+<script>
+let state = { data:'', gen:'', frame:'', crc:'' };
+let errType = 'single';
+let corrupted = '';
+
+function applyPreset() {
+  const v = document.getElementById('preset').value;
+  document.getElementById('gen').value = v;
+  document.getElementById('gen-display').textContent = '';
+}
+
+function xorBits(a, b) {
+  let r = '';
+  for (let i = 1; i < b.length; i++) r += a[i] === b[i] ? '0' : '1';
+  return r;
+}
+
+function mod2div(dividend, divisor, trace = false) {
+  const dlen = divisor.length;
+  let step = dlen;
+  let pick = dividend.slice(0, step);
+  const zeros = '0'.repeat(dlen);
+  const steps = [];
+  while (step <= dividend.length) {
+    const xorWith = pick[0] === '1' ? divisor : zeros;
+    const result = xorBits(pick, xorWith);
+    const isLast = step >= dividend.length;
+    steps.push({ pick, xorWith, result: isLast ? result : result + dividend[step] });
+    if (isLast) { pick = result; break; }
+    pick = result + dividend[step];
+    step++;
+  }
+  return trace ? { rem: pick, steps } : pick;
+}
+
+function encodeCRC(data, gen) {
+  const aug = data + '0'.repeat(gen.length - 1);
+  const crc = mod2div(aug, gen);
+  return { frame: data + crc, crc, aug };
+}
+
+function checkCRC(received, gen) {
+  const rem = mod2div(received, gen);
+  return rem.split('').every(c => c === '0');
+}
+
+function encode() {
+  const data = document.getElementById('data').value.replace(/[^01]/g,'');
+  const gen  = document.getElementById('gen').value.replace(/[^01]/g,'');
+  if (!data || !gen || gen.length < 2) return;
+
+  document.getElementById('data').value = data;
+  document.getElementById('gen').value  = gen;
+
+  const { frame, crc, aug } = encodeCRC(data, gen);
+  state = { data, gen, frame, crc };
+  corrupted = frame;
+
+  // Frame card
+  showCard('frame-card');
+  renderFrameBits('frame-bits', data, crc, frame, false, () => {});
+  document.getElementById('frame-str').textContent = data + '|' + crc;
+  document.getElementById('data-len').textContent  = data.length;
+  document.getElementById('crc-len').textContent   = crc.length;
+  document.getElementById('total-len').textContent = frame.length;
+
+  // Trace card
+  showCard('trace-card');
+  document.getElementById('augmented').textContent   = aug;
+  document.getElementById('divisor-disp').textContent = gen;
+  document.getElementById('crc-result').textContent  = crc;
+  const { steps } = mod2div(aug, gen, true);
+  renderTrace(steps, gen);
+
+  // Error card
+  showCard('error-card');
+  renderErrorBits(frame);
+  document.getElementById('check-result').innerHTML = '';
+
+  // Stats
+  showCard('stats-card');
+  renderStats(frame, gen);
+}
+
+function showCard(id) {
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function renderFrameBits(containerId, data, crc, frame, hasError, onClick) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = '';
+  for (let i = 0; i < frame.length; i++) {
+    const div = document.createElement('div');
+    div.className = 'bit ' + (i < data.length ? 'data' : 'crc');
+    if (hasError && frame[i] !== state.frame[i]) div.className = 'bit error';
+    div.textContent = frame[i];
+    div.title = `Bit ${i}`;
+    div.onclick = () => onClick(i);
+    el.appendChild(div);
+  }
+}
+
+function renderTrace(steps, gen) {
+  const el = document.getElementById('trace-steps');
+  el.innerHTML = '';
+  steps.forEach((s, i) => {
+    const isLast = i === steps.length - 1;
+    const row = document.createElement('div');
+    row.className = 'trace-row' + (isLast ? ' last' : '');
+    row.style.animationDelay = (i * 30) + 'ms';
+
+    const xorResult = xorBits(s.pick, s.xorWith);
+    let xorHtml = '';
+    for (let j = 1; j < s.xorWith.length; j++) {
+      const diff = s.pick[j] !== s.xorWith[j];
+      xorHtml += `<span class="${diff ? 'char-xor' : 'char-same'}">${xorResult[j-1]}</span>`;
+    }
+
+    row.innerHTML = `
+      <span class="step-num">${i+1}</span>
+      <span class="val">${s.pick}</span>
+      <span class="op">XOR</span>
+      <span class="val" style="color:var(--accent3)">${s.xorWith}</span>
+      <span class="op">=</span>
+      <span class="val">${xorHtml}</span>
+      ${isLast ? '<span class="rem-label">← CRC</span>' : ''}
+    `;
+    el.appendChild(row);
+  });
+}
+
+function renderErrorBits(currentFrame) {
+  corrupted = currentFrame;
+  renderFrameBits('error-bits', state.data, state.crc, currentFrame, currentFrame !== state.frame, (i) => {
+    let bits = corrupted.split('');
+    bits[i] = bits[i] === '0' ? '1' : '0';
+    corrupted = bits.join('');
+    renderErrorBits(corrupted);
+    showCheckResult();
+  });
+}
+
+function setErrType(type, btn) {
+  errType = type;
+  document.querySelectorAll('.error-type-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  
+  let bits = state.frame.split('');
+  const len = bits.length;
+  
+  if (type === 'single') {
+    bits[0] = bits[0] === '0' ? '1' : '0';
+  } else if (type === 'burst') {
+    for (let i = 2; i < Math.min(6, len); i++) bits[i] = bits[i] === '0' ? '1' : '0';
+  } else {
+    // random 3
+    const idxs = [Math.floor(len*0.1), Math.floor(len*0.45), Math.floor(len*0.8)];
+    idxs.forEach(i => { bits[i] = bits[i] === '0' ? '1' : '0'; });
+  }
+  
+  corrupted = bits.join('');
+  renderErrorBits(corrupted);
+  showCheckResult();
+}
+
+function resetError() {
+  corrupted = state.frame;
+  renderErrorBits(state.frame);
+  document.getElementById('check-result').innerHTML = '';
+}
+
+function showCheckResult() {
+  const ok = checkCRC(corrupted, state.gen);
+  const el = document.getElementById('check-result');
+  el.innerHTML = `<div class="result-banner ${ok ? 'pass' : 'fail'}">
+    ${ok ? '✔ No error detected — frame accepted' : '✘ Error detected! CRC caught it — frame rejected'}
+  </div>`;
+}
+
+function renderStats(frame, gen) {
+  const len = frame.length;
+  let single = 0;
+  for (let i = 0; i < len; i++) {
+    const b = frame.split(''); b[i] = b[i]==='0'?'1':'0';
+    if (!checkCRC(b.join(''), gen)) single++;
+  }
+
+  let burst = 0, burstTotal = Math.max(1, len - 4);
+  for (let i = 0; i < len - 4; i++) {
+    const b = frame.split('');
+    for (let j = i; j < i+4; j++) b[j] = b[j]==='0'?'1':'0';
+    if (!checkCRC(b.join(''), gen)) burst++;
+  }
+
+  // Simulate random 2-bit
+  let double = 0;
+  for (let t = 0; t < 500; t++) {
+    const b = frame.split('');
+    const i1 = (t*7) % len, i2 = (t*13+3) % len;
+    b[i1] = b[i1]==='0'?'1':'0';
+    if (i2 !== i1) b[i2] = b[i2]==='0'?'1':'0';
+    if (!checkCRC(b.join(''), gen)) double++;
+  }
+
+  const stats = [
+    { label: 'Single-bit errors',  pct: (single/len*100).toFixed(1),    detail: `${single}/${len}`,  warn: single < len },
+    { label: 'Burst-4 errors',     pct: (burst/burstTotal*100).toFixed(1), detail: `${burst}/${burstTotal}`, warn: burst < burstTotal },
+    { label: 'Double-bit errors',  pct: (double/500*100).toFixed(1),    detail: `${double}/500`,     warn: double < 500 },
+  ];
+
+  const grid = document.getElementById('stats-grid');
+  grid.innerHTML = stats.map(s => `
+    <div class="stat-card ${s.warn ? 'warn' : ''}">
+      <div class="pct">${s.pct}%</div>
+      <div class="stat-label">${s.label} detected<br><span style="color:var(--text);font-size:0.9em">${s.detail}</span></div>
+    </div>
+  `).join('');
+}
+
+// Init
+applyPreset();
+document.getElementById('gen').value = '100000111';
+document.getElementById('preset').value = '100000111';
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+crc
+tests/run_tests
+*.o
+*.crc
